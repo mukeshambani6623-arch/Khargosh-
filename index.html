@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>खरगोश की दौड़</title>
+<meta name="claude:search" content="A 3D cartoon running game for children in Hindi. A rabbit runs along three lanes, collects coins, and swipes to change lane, jump, roll and dodge toy trains on railway tracks, fly a plane to grab sky stars, with speed that keeps rising. Bright, friendly endless runner with three hearts and a best score.">
+<style>
+:root{color-scheme:light dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd6ff;font-family:system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#hud{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;padding:.8rem 1rem;display:flex;justify-content:space-between;font-size:1.4rem;font-weight:800;color:#16324f}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;text-align:center;padding:1.5rem;background:rgba(22,50,79,.75);color:#fff}
+#chars,#set{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center}
+#set[hidden]{display:none}
+.s{font-size:1.1rem;padding:.6rem 1rem;background:#3d5a80}
+.s[aria-pressed=true]{background:#2a9d4b}
+h1{margin:0;font-size:2.4rem;color:#ffe066}
+p{margin:0;font-size:1.1rem;line-height:1.6}
+button{font:inherit;font-size:1.5rem;font-weight:800;border:0;border-radius:2rem;padding:.8rem 2.8rem;background:#ff7a45;color:#fff}
+</style>
+<link rel="manifest" href="game-manifest.json">
+<link rel="icon" href="rabbit-192.png">
+<meta name="theme-color" content="#2a9d4b">
+</head>
+<body>
+<div id="hud"><span id="score">🪙 0</span><span id="life">⚡ 1</span></div>
+<div id="start">
+<h1 id="title">खरगोश की दौड़ 🐰</h1>
+<p id="info">बाएँ-दाएँ खसकाएँ: रास्ता बदलें।<br>ऊपर: कूदें। नीचे: गुलाटी।<br>सिक्के बटोरें, रेलगाड़ी से बचें।<br>✈️ पकड़ें और उड़कर सितारे लूटें।<br>एक टक्कर में खेल ख़त्म!</p>
+<div id="chars"></div>
+<button id="go">▶ खेलें</button>
+<div><button class="s" id="home">🏠 होम</button> <button class="s" id="cfg">⚙️ सेटिंग</button></div>
+<div id="set" hidden><button class="s" id="snd"></button><button class="s" id="easy"></button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),R=Math.random,X=[-1.5,0,1.5];
+const scene=new THREE.Scene();scene.background=new THREE.Color('#b9d3e6');scene.fog=new THREE.Fog('#b9d3e6',16,46);
+const cam=new THREE.PerspectiveCamera(65,1,.1,100);cam.position.set(0,3,5.8);cam.lookAt(0,1.1,-6);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+scene.add(new THREE.HemisphereLight('#ffffff','#5a8f4a',.9));
+const sun=new THREE.DirectionalLight('#fff4d6',.6);sun.position.set(3,8,5);scene.add(sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-9,right:9,top:12,bottom:-12});sun.shadow.bias=-.002;
+function mesh(geo,c,x,y,z,parent=scene){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+const ball=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,16,12),c,x,y,z,p);
+mesh(new THREE.BoxGeometry(60,1,100),'#6f9448',0,-.55,-35);
+mesh(new THREE.BoxGeometry(5,1,100),'#a89f91',0,-.5,-35);
+for(const x of X)for(const s of [-.45,.45])mesh(new THREE.BoxGeometry(.1,.1,100),'#4a4e57',x+s,.05,-35);
+const ties=[];
+for(let i=0;i<40;i++)ties.push(mesh(new THREE.BoxGeometry(4.6,.04,.35),'#7a5230',0,.02,6-i*1.3));
+
+const bun=new THREE.Group();scene.add(bun);
+const fur='#9a7b5c',light='#d9c6ab';
+ball(.45,fur,0,.65,0,bun).scale.set(.95,.95,1.45);
+ball(.32,light,0,.53,-.15,bun).scale.set(1,.85,1.6);
+for(const x of [-.28,.28])ball(.3,fur,x,.56,.35,bun).scale.set(.75,1.1,1.15);
+ball(.3,fur,0,1.05,-.6,bun).scale.set(.95,1,1.1);
+ball(.17,light,0,.96,-.88,bun).scale.set(1.2,.8,1);
+ball(.04,'#c4757c',0,1.02,-1.04,bun);
+for(const x of [-.23,.23])ball(.055,'#1b1210',x,1.13,-.77,bun);
+for(const x of [-.28,.28])for(const y of [.94,1])box(.34,.008,.008,'#f4efe6',x,y,-.94,bun).rotation.z=x*(y-.97)*12;
+const ears=[-.13,.13].map(x=>{const g=new THREE.Group();g.position.set(x,1.28,-.5);bun.add(g);ball(.1,fur,0,.36,0,g).scale.set(1,3.8,.55);ball(.06,'#d99a96',0,.36,-.05,g).scale.set(1,4.8,.3);g.rotation.z=-x;return g});
+ball(.19,'#f7f3ec',0,.78,.7,bun);
+const feet=[[-.3,.4],[.3,.4],[-.2,-.42],[.2,-.42]].map(([x,z])=>{const f=ball(.12,fur,x,.14,z,bun);f.scale.set(1,.85,z>0?2.4:1.4);f.userData.z=z;return f});
+
+const furs=[];bun.traverse(m=>{if(m.material&&m.material.color.getHexString()==='9a7b5c')furs.push(m)});
+const longTail=ball(.1,'#9a7b5c',0,.95,.85,bun);furs.push(longTail);
+const board=new THREE.Group();bun.add(board);mesh(new THREE.BoxGeometry(.9,.1,1.7),'#1d9bf0',0,.02,0,board);
+const load=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let kind=load('kind','r'),sound=load('snd','1')==='1',easy=load('easy','0')==='1',skate=0,magnet=0,dbl=0,ac;
+const KINDS={r:['🐰 खरगोश','#9a7b5c',1],d:['🐶 कुत्ता','#c98a45',.8],c:['🐱 बिल्ली','#70747d',.4]};
+function setChar(k){
+  kind=KINDS[k]?k:'r';keep('kind',kind);
+  furs.forEach(m=>m.material.color.set(KINDS[kind][1]));
+  ears.forEach((e,i)=>{e.scale.set(kind==='c'?1.3:1,KINDS[kind][2],1);e.rotation.z=(i?-1:1)*(kind==='d'?2.2:.13)});
+  longTail.visible=kind!=='r';longTail.scale.set(1,kind==='c'?5:3,1);
+  [...$('chars').children].forEach(b=>b.setAttribute('aria-pressed',b.value===kind));
+}
+for(const k in KINDS){const b=document.createElement('button');b.className='s';b.value=k;b.textContent=KINDS[k][0];b.onclick=()=>setChar(k);$('chars').append(b)}
+function labels(){$('snd').textContent=sound?'🔊 आवाज़ चालू':'🔇 आवाज़ बंद';$('easy').textContent=easy?'🐢 आसान रफ़्तार':'🐇 तेज़ होती रफ़्तार'}
+$('cfg').onclick=()=>$('set').hidden=!$('set').hidden;
+$('snd').onclick=()=>{sound=!sound;keep('snd',sound?'1':'0');labels()};
+$('easy').onclick=()=>{easy=!easy;keep('easy',easy?'1':'0');labels()};
+$('home').onclick=()=>{$('title').textContent='मज़ेदार दौड़ 🐾';$('info').textContent='किरदार चुनें और खेलें।';$('go').textContent='▶ खेलें'};
+setChar(kind);labels();$('home').onclick();
+function beep(f){if(!sound)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.15)}catch(e){}}
+function reward(){
+  const r=Math.floor(R()*4);
+  if(r===0)score+=20;else if(r===1)magnet=8;else if(r===2)skate=10;else dbl=10;
+}
+const trees=[];
+for(let i=0;i<20;i++){
+  const t=new THREE.Group();scene.add(t);
+  mesh(new THREE.CylinderGeometry(.2,.25,1.2,8),'#8a5a2b',0,.6,0,t);
+  ball(.8,['#3f7a3a','#558b3f','#6a8f3c'][i%3],0,1.7,0,t);
+  t.position.set((i%2?1:-1)*(3.6+R()),0,-i*2.5);trees.push(t);
+}
+const starShape=new THREE.Shape();
+for(let i=0;i<10;i++){const r=i%2?.22:.5,a=i/10*6.283+1.5708;starShape[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
+const starGeo=new THREE.ExtrudeGeometry(starShape,{depth:.15,bevelEnabled:false});
+
+let items=[],run=false,lane=1,score=0,fly=0,rows=0,speed=9,gap=0,safe=0,t=0,best=0;
+try{best=+localStorage.getItem('khargosh')||0}catch(e){}
+const coinGeo=new THREE.CylinderGeometry(.35,.35,.1,20).rotateX(Math.PI/2);
+let vy=0,roll=0,down=null;
+function box(w,h,d,c,x,y,z,p){return mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p)}
+function plane(p){
+  box(.45,.3,1.5,'#e5484d',0,0,0,p);box(2.2,.08,.5,'#ffe066',0,0,0,p);box(.8,.08,.3,'#ffe066',0,.1,.65,p);box(.08,.45,.3,'#e5484d',0,.3,.65,p);
+}
+const wings=new THREE.Group();wings.position.y=.2;plane(wings);bun.add(wings);
+function add(type,l,z,h){
+  let m;
+  if(type==='coin')m=mesh(coinGeo,'#ffc400',X[l],.8,z);
+  else if(type==='star')m=mesh(starGeo,'#fff176',X[l],h,z);
+  else if(type==='box'){m=new THREE.Group();m.position.set(X[l],.7,z);scene.add(m);box(.7,.7,.7,'#b5651d',0,0,0,m);box(.75,.15,.75,'#ffd000',0,0,0,m)}
+  else if(type==='skate'){m=mesh(new THREE.BoxGeometry(.9,.15,1.4),'#1d9bf0',X[l],.6,z)}
+  else if(type==='magnet'){m=mesh(new THREE.TorusGeometry(.35,.13,8,16,Math.PI),'#e01e37',X[l],.9,z)}
+  else if(type==='plane'){m=new THREE.Group();m.position.set(X[l],1,z);scene.add(m);plane(m);m.scale.set(.6,.9,.9)}
+  else{
+    m=new THREE.Group();m.position.set(X[l],0,z);scene.add(m);
+    if(type==='low')box(1.3,.6,.3,'#ff7a45',0,.3,0,m);
+    else if(type==='high'){box(1.4,.7,.3,'#8b5cf6',0,1.75,0,m);box(.1,1.5,.1,'#555',-.65,.75,0,m);box(.1,1.5,.1,'#555',.65,.75,0,m)}
+    else{box(1.25,1.8,3,'#e5484d',0,1.1,0,m);box(1.35,.2,3.1,'#ffe066',0,2.05,0,m);box(.9,.6,.05,'#bfe9ff',0,1.4,1.52,m);for(const x of [-.55,.55])for(const w of [-1,1])ball(.25,'#333',x,.25,w,m)}
+  }
+  items.push({m,type});
+}
+function move(d){
+  if(!run)return;
+  if(d==='left')lane=Math.max(0,lane-1);
+  if(d==='right')lane=Math.min(2,lane+1);
+  if(d==='up'&&bun.position.y<=0){vy=8;roll=0}
+  if(d==='down'){roll=.7;if(bun.position.y>0)vy=-12}
+}
+function hud(){$('score').textContent='🪙 '+score;$('life').textContent=(fly>0?'✈️'+Math.ceil(fly):'⚡'+Math.floor((speed-8)/2+1))+(skate>0?' 🛹':'')+(magnet>0?' 🧲':'')+(dbl>0?' ×2':'')}
+function start(){
+  items.forEach(i=>scene.remove(i.m));items=[];
+  skate=magnet=dbl=0;lane=1;score=0;fly=0;rows=0;speed=9;gap=0;safe=0;vy=0;roll=0;bun.position.y=0;run=true;hud();$('start').style.display='none';
+}
+function end(){
+  run=false;best=Math.max(best,score);try{localStorage.setItem('khargosh',best)}catch(e){}
+  $('title').textContent='शाबाश! 🎉';
+  $('info').textContent='आपने '+score+' सिक्के बटोरे। सबसे ज़्यादा: '+best;
+  $('go').textContent='▶ फिर खेलें';beep(150);$('start').style.display='flex';
+}
+$('go').onclick=start;
+ren.domElement.addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY});
+ren.domElement.addEventListener('pointermove',e=>{
+  if(!down)return;
+  const x=e.clientX-down.x,y=e.clientY-down.y;
+  if(Math.max(Math.abs(x),Math.abs(y))<30)return;
+  move(Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down'));down=null;
+});
+ren.domElement.addEventListener('pointerup',()=>down=null);
+addEventListener('keydown',e=>move(e.key.replace('Arrow','').toLowerCase()));
+const clock=new THREE.Clock();
+(function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clock.getDelta(),.05);t+=dt;
+  bun.position.x+=(X[lane]-bun.position.x)*Math.min(1,dt*12);
+  if(run&&fly>0){fly-=dt;vy=0;roll=0;bun.position.y+=(2.5-bun.position.y)*Math.min(1,dt*5);if(fly<=0)safe=2}
+  else if(run){vy-=22*dt;bun.position.y=Math.max(0,bun.position.y+vy*dt);if(!bun.position.y)vy=0;roll-=dt}
+  wings.visible=run&&fly>0;board.visible=run&&skate>0;
+  bun.scale.y=run&&roll>0?.45:1;
+  feet.forEach((f,i)=>f.position.z=f.userData.z+(run?Math.sin(t*16+(i<2?0:3.14))*.22:0));
+  ears.forEach(e=>e.rotation.x=Math.sin(t*9)*.2);
+  if(run){
+    safe-=dt;speed=Math.min(easy?16:24,speed+dt*(easy?.08:.22));skate-=dt;magnet-=dt;dbl-=dt;hud();
+    ties.forEach(o=>{o.position.z+=speed*dt;if(o.position.z>6)o.position.z-=52});
+    gap-=speed*dt;
+    if(gap<=0){
+      gap=9+speed*.2;rows++;const l=Math.floor(R()*3),free=(l+1+Math.floor(R()*2))%3;
+      if(fly>0){for(let i=0;i<4;i++)add('star',free,-39-i*1.8,3.2)}
+      else{
+        add(['low','high','train','train'][Math.floor(R()*4)],l,-40);
+        if(rows%30===20)add('plane',free,-40);
+        else if(rows%6===3)add(['box','skate','magnet'][Math.floor(R()*3)],free,-40);
+        else for(let i=0;i<3;i++)add('coin',free,-39-i*1.5);
+      }
+    }
+    trees.forEach(o=>{o.position.z+=speed*dt;if(o.position.z>6)o.position.z-=50});
+    items=items.filter(it=>{
+      it.m.position.z+=speed*dt;
+      const coin=it.type==='coin',star=it.type==='star',y=bun.position.y;
+      if(coin||star)it.m.rotation.y+=dt*4;
+      if(coin&&magnet>0&&it.m.position.z>-7){it.m.position.x+=(bun.position.x-it.m.position.x)*Math.min(1,dt*10)}
+      const hit=Math.abs(it.m.position.z)<(it.type==='train'?1.8:.7)&&Math.abs(it.m.position.x-bun.position.x)<.8;
+      if(hit&&((coin&&y<1.2)||(star&&y>1.5))){score+=(star?5:1)*(dbl>0?2:1);beep(star?1200:880);scene.remove(it.m);return false}
+      if(hit&&it.type==='plane'){fly=7;beep(600);scene.remove(it.m);return false}
+      if(it.type==='box'||it.type==='skate'||it.type==='magnet'){
+        if(hit&&y<1.2){if(it.type==='box')reward();else if(it.type==='skate')skate=10;else magnet=8;beep(700);scene.remove(it.m);return false}
+        if(it.m.position.z>6){scene.remove(it.m);return false}
+        return true}
+      const passed=(it.type==='low'&&y>.6)||(it.type==='high'&&roll>0);
+      if(hit&&!coin&&!star&&it.type!=='plane'&&!passed&&safe<=0&&fly<=0){
+        if(skate>0){skate=0;safe=1.5;beep(300);scene.remove(it.m);return false}
+        end();return true}
+      if(it.m.position.z>6){scene.remove(it.m);return false}
+      return true;
+    });
+  }
+  bun.visible=!(run&&safe>0&&Math.floor(t*12)%2);
+  ren.render(scene,cam);
+})();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("game-sw.js")</script>
+</body>
+</html>
